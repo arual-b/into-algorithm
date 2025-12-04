@@ -1,0 +1,359 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Social Work Risk Weight Activity</title>
+<style>
+body { font-family: Arial, sans-serif; max-width: 900px; margin: 20px auto; background: #f8f9fa; }
+.client, .instructions { background: #fff; padding: 15px; border: 1px solid #ccc; margin-bottom: 10px; }
+button { padding: 10px 15px; margin-top: 10px; cursor: pointer; }
+.weights { background: #eef; padding: 15px; border: 1px solid #99f; margin-top: 20px; }
+
+/* Modal styles */
+.modal {
+  display: none;
+  position: fixed;
+  z-index: 1000;
+  left: 0;
+  top: 0;
+  width: 100%;
+  height: 100%;
+  background-color: rgba(0,0,0,0.5);
+}
+.modal-content {
+  background-color: #fff;
+  margin: 10% auto;
+  padding: 30px;
+  border: 1px solid #888;
+  border-radius: 8px;
+  width: 80%;
+  max-width: 600px;
+  box-shadow: 0 4px 6px rgba(0,0,0,0.3);
+}
+.modal-content h2 {
+  margin-top: 0;
+  color: #2c3e50;
+}
+.modal-content p {
+  line-height: 1.6;
+  margin: 10px 0;
+}
+.modal-content ul {
+  line-height: 1.8;
+}
+.close-btn {
+  float: right;
+  font-size: 28px;
+  font-weight: bold;
+  color: #aaa;
+  cursor: pointer;
+}
+.close-btn:hover {
+  color: #000;
+}
+.modal-button {
+  background-color: #3498db;
+  color: white;
+  border: none;
+  padding: 12px 24px;
+  border-radius: 4px;
+  cursor: pointer;
+  font-size: 16px;
+  margin-top: 20px;
+}
+.modal-button:hover {
+  background-color: #2980b9;
+}
+.help-section {
+  background: #e8f4f8;
+  padding: 10px;
+  margin-bottom: 15px;
+  border-left: 4px solid #3498db;
+}
+</style>
+</head>
+<body>
+
+<h1>Social Work Risk Labeling Activity</h1>
+
+<div class="instructions">
+Assign a risk level (Low, Medium, High) to each client. After saving, the system will calculate numeric weights for each feature to show which factors most influenced your labeling. Age acts as a multiplier: younger clients contribute more.
+<br><br>
+<button onclick="showSignpost('intro')">ℹ️ Understanding This Activity</button>
+</div>
+
+<div id="clients"></div>
+<button onclick="beforeSavePrompt()">Save Labels</button>
+<button onclick="showSignpost('experiment')" style="background-color: #9b59b6; color: white; border: none;">🔄 Try Different Labels</button>
+
+<div id="weights" class="weights"></div>
+
+<!-- Modal for signposting -->
+<div id="signpostModal" class="modal">
+  <div class="modal-content">
+    <span class="close-btn" onclick="closeModal()">&times;</span>
+    <div id="modalBody"></div>
+    <button class="modal-button" onclick="closeModal()">Continue</button>
+  </div>
+</div>
+
+<script>
+// ---------------- Client Data ----------------
+let clients = [
+  {name:"Client 12", age:6,  substance:0, missed:3, school:2, prior:1, extracurricular:0},
+  {name:"Client 5", age:7,  substance:0, missed:0, school:0, prior:0, extracurricular:1},
+  {name:"Client 9", age:8,  substance:0, missed:2, school:1, prior:1, extracurricular:1},
+  {name:"Client 1", age:9,  substance:1, missed:5, school:2, prior:1, extracurricular:0},
+  {name:"Client 7", age:10, substance:0, missed:0, school:2, prior:1, extracurricular:0},
+  {name:"Client 6", age:11, substance:0, missed:4, school:1, prior:0, extracurricular:1},
+  {name:"Client 11", age:12, substance:0, missed:0, school:1, prior:0, extracurricular:1},
+  {name:"Client 4", age:13, substance:1, missed:1, school:2, prior:0, extracurricular:0},
+  {name:"Client 2", age:14, substance:1, missed:0, school:1, prior:0, extracurricular:1},
+  {name:"Client 10",age:14, substance:0, missed:3, school:0, prior:0, extracurricular:0},
+  {name:"Client 3", age:16, substance:1, missed:6, school:1, prior:1, extracurricular:0},
+  {name:"Client 8", age:17, substance:0, missed:2, school:0, prior:0, extracurricular:1}
+];
+
+let hasLabeled = false;
+
+// ---------------- Signposting Content ----------------
+const signposts = {
+  intro: {
+    title: "Introduction: The Role of Labels",
+    content: `
+      <p><strong>AI models learn from examples that humans label. The labels you assign determine what the AI considers important.</strong></p>
+      
+      <div class="help-section">
+        <h3>Key Terms:</h3>
+        <ul>
+          <li><strong>Label:</strong> The category or value a human assigns to data (e.g., "Low Risk," "Medium Risk," "High Risk")</li>
+          <li><strong>Weights:</strong> Numbers the AI assigns internally to features based on the labels it learns from</li>
+        </ul>
+      </div>
+      
+      <p>In this activity, you will:</p>
+      <ol>
+        <li>Assign risk labels to client profiles</li>
+        <li>See how the system calculates weights based on your decisions</li>
+        <li>Reflect on how your choices influence algorithmic assessments</li>
+      </ol>
+      
+      <p><em>Remember: Each label you assign will influence how the AI prioritizes different features.</em></p>
+    `
+  },
+  
+  beforeSave: {
+    title: "Hands-On Data Labeling",
+    content: `
+      <p>You've now assigned labels to each client profile. This is exactly how AI training works in real-world systems.</p>
+      
+      <p><strong>What happens next:</strong></p>
+      <ul>
+        <li>The system will calculate how much each feature (substance use, missed visits, etc.) contributed to your labels</li>
+        <li>Features that appeared more often in "High Risk" cases will get higher weights</li>
+        <li>This mimics how machine learning algorithms learn patterns from labeled data</li>
+      </ul>
+      
+      <p><em>Reflection: Which features do you think will have the highest weights based on your labeling decisions?</em></p>
+    `
+  },
+  
+  afterSave: {
+    title: "Observe AI Training Results",
+    content: `
+      <p>The weights you see represent how the algorithm "learned" from your labels.</p>
+      
+      <p><strong>Key Observations:</strong></p>
+      <ul>
+        <li>Higher weights = features you consistently associated with higher risk</li>
+        <li>The age multiplier means younger clients had more influence on the weights</li>
+        <li>These weights would be used to automatically assess future clients</li>
+      </ul>
+      
+      <p><strong>Critical Questions:</strong></p>
+      <ul>
+        <li>Which features increased most in importance based on your labels?</li>
+        <li>Do these weights reflect the priorities you intended?</li>
+        <li>How might different labelers create different weights?</li>
+      </ul>
+    `
+  },
+  
+  experiment: {
+    title: "Experiment with Different Labels",
+    content: `
+      <p><strong>Try labeling the dataset differently and observe how the results change.</strong></p>
+      
+      <p>Consider these experiments:</p>
+      <ul>
+        <li>What if you prioritize substance use over missed visits?</li>
+        <li>What if you consider extracurricular activities more protective?</li>
+        <li>What if you weight school performance differently?</li>
+      </ul>
+      
+      <p><em>How does changing labels affect the model's learned priorities? What does this tell you about the subjectivity of AI?</em></p>
+      
+      <p>You can change your labels and click "Save Labels" again to see new weights.</p>
+    `
+  },
+  
+  critical: {
+    title: "Critical Reflection: Real-World Implications",
+    content: `
+      <p><strong>Connect this hands-on experience to social work practice:</strong></p>
+      
+      <div class="help-section">
+        <h3>Questions to Consider:</h3>
+        <ul>
+          <li><strong>Who decides the labels in real-world tools?</strong> Often developers, researchers, or administrators—not frontline social workers.</li>
+          <li><strong>How could biases in labeling affect decisions?</strong> Biased training data can lead to unfair outcomes in housing, healthcare, or child welfare.</li>
+          <li><strong>What vulnerabilities exist?</strong> Individuals from marginalized communities may be disproportionately labeled as "high risk."</li>
+        </ul>
+      </div>
+      
+      <h3>Sociotechnical Perspective:</h3>
+      <ul>
+        <li><strong>Human-AI Interaction:</strong> How does the AI interact with human decision-makers? Does it support or replace judgment?</li>
+        <li><strong>Power Imbalances:</strong> Who has authority to override algorithmic recommendations?</li>
+        <li><strong>Credibility Asymmetries:</strong> Are algorithm-generated risk scores trusted more than worker assessments?</li>
+      </ul>
+      
+      <p><em>In practice, structured tools like CANS, SDM, or other agency-specific risk assessments use similar numeric weighting. Social workers must interpret these results carefully, considering context before making decisions.</em></p>
+    `
+  }
+};
+
+// ---------------- Display Clients ----------------
+const container = document.getElementById("clients");
+clients.forEach((c,i)=>{
+  let div = document.createElement("div");
+  div.className="client";
+  div.innerHTML = `
+    <h3>${c.name}</h3>
+    Age: ${c.age}<br>
+    Substance Use: ${c.substance ? "Yes" : "No"}<br>
+    Missed Visits: ${c.missed}<br>
+    School Performance: ${["Good","Fair","Poor"][c.school]}<br>
+    Prior Social Services: ${c.prior ? "Yes" : "No"}<br>
+    Extracurricular Activities: ${c.extracurricular ? "Yes" : "No"}<br><br>
+    <label>Assign Risk Level:</label>
+    <select id="label${i}">
+      <option value="">--Select--</option>
+      <option>Low</option>
+      <option>Medium</option>
+      <option>High</option>
+    </select>
+  `;
+  container.appendChild(div);
+});
+
+// ---------------- Modal Functions ----------------
+function showSignpost(type) {
+  const modal = document.getElementById("signpostModal");
+  const modalBody = document.getElementById("modalBody");
+  const content = signposts[type];
+  
+  modalBody.innerHTML = `
+    <h2>${content.title}</h2>
+    ${content.content}
+  `;
+  
+  modal.style.display = "block";
+}
+
+function closeModal() {
+  document.getElementById("signpostModal").style.display = "none";
+}
+
+// Close modal when clicking outside
+window.onclick = function(event) {
+  const modal = document.getElementById("signpostModal");
+  if (event.target == modal) {
+    closeModal();
+  }
+}
+
+// ---------------- Show intro on load ----------------
+window.onload = function() {
+  showSignpost('intro');
+}
+
+// ---------------- Before Save Prompt ----------------
+function beforeSavePrompt() {
+  // Check if all labels are assigned
+  let allLabeled = true;
+  clients.forEach((c,i)=>{
+    const val = document.getElementById(`label${i}`).value;
+    if(val === "") allLabeled = false;
+  });
+  
+  if(!allLabeled) {
+    alert("Please assign a risk level to all clients before saving.");
+    return;
+  }
+  
+  if(!hasLabeled) {
+    showSignpost('beforeSave');
+    hasLabeled = true;
+    // After they close the modal, they can click save again
+  } else {
+    saveLabels();
+  }
+}
+
+// ---------------- Save Labels and Compute Weights ----------------
+function saveLabels(){
+  // Attach labels to clients
+  clients.forEach((c,i)=>c.label=document.getElementById(`label${i}`).value);
+
+  // Convert labels to numeric: Low=1, Medium=2, High=3
+  clients.forEach(c=>{
+    if(c.label==="Low") c.labelValue=1;
+    else if(c.label==="Medium") c.labelValue=2;
+    else if(c.label==="High") c.labelValue=3;
+    else c.labelValue=0;
+  });
+
+  // Compute age multiplier: younger = higher multiplier
+  const maxAge = Math.max(...clients.map(c=>c.age));
+  clients.forEach(c=>{
+    c.ageMultiplier = Math.floor((maxAge - c.age)/3)+1;
+  });
+
+  // Initialize weights
+  let weights = {substance:0, missed:0, school:0, prior:0, extracurricular:0, age:0};
+
+  // Sum contributions
+  clients.forEach(c=>{
+    weights.substance       += c.labelValue * c.substance;
+    weights.missed          += c.labelValue * c.missed;
+    weights.school          += c.labelValue * c.school;
+    weights.prior           += c.labelValue * c.prior;
+    weights.extracurricular += c.labelValue * c.extracurricular;
+    weights.age             += c.labelValue * c.ageMultiplier;
+  });
+
+  // Display weights with interpretation
+  const outputDiv = document.getElementById("weights");
+  outputDiv.innerHTML = "<h3>Learned Feature Weights</h3>";
+  function interpret(val){
+    if(val>20) return "— This feature strongly influenced your labels.";
+    else if(val>10) return "— This feature moderately influenced your labels.";
+    else if(val>0) return "— This feature contributed slightly to your labels.";
+    else return "— This feature had no influence in your labeling.";
+  }
+  outputDiv.innerHTML += `<p>Substance Use: ${weights.substance} ${interpret(weights.substance)}</p>`;
+  outputDiv.innerHTML += `<p>Missed Visits: ${weights.missed} ${interpret(weights.missed)}</p>`;
+  outputDiv.innerHTML += `<p>School Performance: ${weights.school} ${interpret(weights.school)}</p>`;
+  outputDiv.innerHTML += `<p>Prior Social Services: ${weights.prior} ${interpret(weights.prior)}</p>`;
+  outputDiv.innerHTML += `<p>Extracurricular Activities: ${weights.extracurricular} ${interpret(weights.extracurricular)}</p>`;
+  outputDiv.innerHTML += `<p>Age (multiplier applied): ${weights.age} ${interpret(weights.age)}</p>`;
+  
+  outputDiv.innerHTML += `<br><button onclick="showSignpost('critical')" style="background-color: #e74c3c; color: white; border: none; padding: 10px 15px; cursor: pointer;">💭 Critical Reflection</button>`;
+
+  // Show the after-save signpost
+  showSignpost('afterSave');
+}
+</script>
+</body>
+</html>
